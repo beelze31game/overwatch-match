@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Historique local des compositions Overwatch 5v5.">
+  <title>OW Match History</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="heroes.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">OW</span>
+        <div>
+          <h1>MATCH <span>HISTORY</span></h1>
+          <p>Overwatch · Competitive 5v5</p>
+        </div>
+      </div>
+      <span class="local-status" id="storageStatus">Sauvegarde locale</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="composition" aria-label="Nouvelle composition">
+      <div class="teams" id="teams"></div>
+      <div class="match-details">
+        <p id="playerSummary" class="player-summary" aria-live="polite">Choisis ton héros avec le bouton « Moi ».</p>
+        <fieldset class="result-picker">
+          <legend>Résultat de ta partie</legend>
+          <div class="result-options">
+            <button type="button" class="result-option win" id="resultWin" aria-pressed="false">Victoire</button>
+            <button type="button" class="result-option loss" id="resultLoss" aria-pressed="false">Défaite</button>
+            <button type="button" class="result-option draw" id="resultDraw" aria-pressed="false">Nul</button>
+          </div>
+        </fieldset>
+      </div>
+      <div class="action-row">
+        <p id="remaining" aria-live="polite">Sélectionne les dix héros.</p>
+        <button id="save" class="save" type="button" disabled>Enregistrer la partie</button>
+      </div>
+      <p class="feedback" id="feedback" role="status"></p>
+    </section>
+
+    <section class="history-section" aria-labelledby="historyTitle">
+      <div class="history-heading">
+        <h2 id="historyTitle">Historique</h2>
+        <span id="matchCount">0 partie</span>
+      </div>
+      <div id="history"></div>
+    </section>
+  </main>
+
+  <footer class="wrap footer">Projet non officiel · Portraits : Blizzard Entertainment / <a href="https://overfast-api.tekrop.fr/docs" target="_blank" rel="noopener noreferrer">OverFast API</a></footer>
+
+  <dialog id="picker" class="picker" aria-labelledby="pickerTitle">
+    <div class="picker-head">
+      <div>
+        <p id="pickerTeam"></p>
+        <h2 id="pickerTitle">Choisir un héros</h2>
+      </div>
+      <button id="closePicker" class="close" type="button" aria-label="Fermer">×</button>
+    </div>
+    <div id="heroOptions" class="hero-options" role="group" aria-label="Héros disponibles"></div>
+    <div class="picker-foot">
+      <button id="removeHero" class="secondary" type="button">Vider cet emplacement</button>
+    </div>
+  </dialog>
+  <noscript><p class="wrap">Active JavaScript pour sélectionner et enregistrer les compositions.</p></noscript>
+</body>
+</html>

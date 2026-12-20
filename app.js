@@ -1,6 +1,11 @@
 "use strict";
 
-const ROLES = ["tank", "damage", "damage", "support", "support"];
+const MODES = {
+  5: ["tank", "damage", "damage", "support", "support"],
+  6: ["tank", "tank", "damage", "damage", "support", "support"]
+};
+let mode = 5;
+let ROLES = MODES[mode];
 const ROLE_LABELS = { tank: "Tank", damage: "DPS", support: "Support" };
 const TEAM_LABELS = ["Team Blue", "Team Red"];
 // Garder la clé de la V1 pour conserver les anciennes parties.
@@ -12,24 +17,29 @@ const RESULTS = {
 };
 const heroByKey = new Map(HEROES.map(hero => [hero.key, hero]));
 const el = id => document.getElementById(id);
-const newDraft = () => [Array(5).fill(null), Array(5).fill(null)];
+const newDraft = () => [Array(ROLES.length).fill(null), Array(ROLES.length).fill(null)];
 let draft = newDraft();
 let player = null;
 let result = null;
 let active = null;
 let matches = [];
 let storageAvailable = true;
+const modeDrafts = new Map();
 
-function validComposition(teams) {
-  return Array.isArray(teams) && teams.length === 2 &&
-    teams.every(team => Array.isArray(team) && team.length === ROLES.length &&
-      new Set(team).size === ROLES.length &&
-      team.every((key, index) => heroByKey.get(key)?.role === ROLES[index]));
+function rolesForSize(size) {
+  return size === 5 || size === 6 ? MODES[size] : null;
+}
+
+function validComposition(teams, expectedRoles = ROLES) {
+  return !!expectedRoles && Array.isArray(teams) && teams.length === 2 &&
+    teams.every(team => Array.isArray(team) && team.length === expectedRoles.length &&
+      new Set(team).size === expectedRoles.length &&
+      team.every((key, index) => heroByKey.get(key)?.role === expectedRoles[index]));
 }
 
 function validPlayer(selection, teams) {
   return !!selection && Number.isInteger(selection.team) && Number.isInteger(selection.slot) &&
-    selection.team >= 0 && selection.team < 2 && selection.slot >= 0 && selection.slot < 5 &&
+    selection.team >= 0 && selection.team < 2 && selection.slot >= 0 && selection.slot < (teams[selection.team]?.length ?? 0) &&
     !!heroByKey.get(teams[selection.team]?.[selection.slot]);
 }
 
@@ -43,7 +53,7 @@ function readHistory() {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(item => item && validComposition(item.teams) &&
+    return parsed.filter(item => item && validComposition(item.teams, rolesForSize(item.teams?.[0]?.length)) &&
       typeof item.date === "string" && Number.isFinite(Date.parse(item.date)));
   } catch {
     storageAvailable = false;
@@ -88,7 +98,7 @@ function portrait(hero) {
   return frame;
 }
 
-function slot(teamNumber, slotNumber, value, editable, playerSelection) {
+function slot(teamNumber, slotNumber, value, editable, playerSelection, roles) {
   const wrapper = node("div", "slot");
   const hero = heroByKey.get(value);
   const isMe = !!hero && playerSelection?.team === teamNumber && playerSelection?.slot === slotNumber;
@@ -96,7 +106,7 @@ function slot(teamNumber, slotNumber, value, editable, playerSelection) {
   const control = node(editable ? "button" : "div", editable ? "slot-button" + (hero ? " filled" : "") : "slot-view");
   if (editable) {
     control.type = "button";
-    control.setAttribute("aria-label", TEAM_LABELS[teamNumber] + ", " + ROLE_LABELS[ROLES[slotNumber]] +
+    control.setAttribute("aria-label", TEAM_LABELS[teamNumber] + ", " + ROLE_LABELS[roles[slotNumber]] +
       ", emplacement " + (slotNumber + 1) + (hero ? ", " + hero.name : ", choisir un héros"));
     control.title = hero ? hero.name : "Choisir un héros";
     control.addEventListener("click", () => openPicker(teamNumber, slotNumber));
@@ -108,7 +118,7 @@ function slot(teamNumber, slotNumber, value, editable, playerSelection) {
     control.firstChild.append(node("span", "me-badge", "MOI"));
     control.title = hero.name + " · Moi";
   }
-  wrapper.append(control, node("span", "role", ROLE_LABELS[ROLES[slotNumber]]));
+  wrapper.append(control, node("span", "role", ROLE_LABELS[roles[slotNumber]]));
   if (editable) {
     const me = node("button", "me-button" + (isMe ? " selected" : ""), isMe ? "✓ Moi" : "Moi");
     me.type = "button";
@@ -126,10 +136,11 @@ function teamPanel(team, teamNumber, editable, playerSelection = null) {
   panel.setAttribute("aria-label", TEAM_LABELS[teamNumber]);
   const header = node("div", "team-title");
   header.append(node(editable ? "h2" : "h3", undefined, TEAM_LABELS[teamNumber].toUpperCase()));
-  if (editable) header.append(node("span", "count", team.filter(Boolean).length + "/5"));
+  if (editable) header.append(node("span", "count", team.filter(Boolean).length + "/" + team.length));
   else if (playerSelection?.team === teamNumber) header.append(node("span", "my-team", "Mon équipe"));
-  const slots = node("div", "slots");
-  team.forEach((value, i) => slots.append(slot(teamNumber, i, value, editable, playerSelection)));
+  const roles = rolesForSize(team.length);
+  const slots = node("div", "slots" + (team.length === 5 ? " slots-five" : " slots-six"));
+  team.forEach((value, i) => slots.append(slot(teamNumber, i, value, editable, playerSelection, roles)));
   panel.append(header, slots);
   return panel;
 }
@@ -150,7 +161,8 @@ function renderDetails() {
     el(info.id).setAttribute("aria-pressed", String(result === key));
   });
   const missing = [];
-  if (count < 10) missing.push((10 - count) + " héros à sélectionner");
+  const total = ROLES.length * 2;
+  if (count < total) missing.push((total - count) + " héros à sélectionner");
   if (!hasPlayer) missing.push("ton héros");
   if (!validResult(result)) missing.push("le résultat");
   el("remaining").textContent = missing.length ? "À renseigner : " + missing.join(" · ") : "Partie prête à enregistrer.";
@@ -188,19 +200,22 @@ function renderStorageStatus() {
 
 function renderHistory() {
   const target = el("history");
-  el("matchCount").textContent = matches.length + (matches.length === 1 ? " partie" : " parties");
-  if (!matches.length) {
+  const visible = matches.filter(match => match.teams[0].length === mode);
+  el("matchCount").textContent = visible.length + (visible.length === 1 ? " partie" : " parties");
+  if (!visible.length) {
     target.replaceChildren(node("p", "empty", "Aucune partie enregistrée."));
     return;
   }
   const fragments = document.createDocumentFragment();
-  matches.forEach((match, index) => {
+  visible.forEach((match, index) => {
     const entry = node("article", "match");
     const header = node("div", "match-head");
     const time = node("time", undefined, new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(match.date)));
     time.dateTime = match.date;
     const heading = node("div", "match-label");
-    heading.append(node("h3", undefined, "Partie " + (matches.length - index)));
+    heading.append(node("h3", undefined, "Partie " + (visible.length - index)));
+    const size = match.teams[0].length;
+    heading.append(node("span", "format-label", size + "v" + size));
     const hasResult = validResult(match.result);
     heading.append(node("span", "result-badge " + (hasResult ? match.result : "unknown"),
       hasResult ? RESULTS[match.result].label : "Résultat non renseigné"));
@@ -212,6 +227,31 @@ function renderHistory() {
     fragments.append(entry);
   });
   target.replaceChildren(fragments);
+}
+
+function renderMode() {
+  const label = mode + "v" + mode;
+  el("activeFormat").textContent = "Overwatch · Competitive " + label;
+  el("historyTitle").textContent = "Historique " + label;
+  el("mode5").setAttribute("aria-pressed", String(mode === 5));
+  el("mode6").setAttribute("aria-pressed", String(mode === 6));
+  renderDraft();
+  renderHistory();
+}
+
+function switchMode(nextMode) {
+  if (!rolesForSize(nextMode) || nextMode === mode) return;
+  modeDrafts.set(mode, { draft, player, result });
+  active = null;
+  if (el("picker").open) el("picker").close();
+  mode = nextMode;
+  ROLES = MODES[mode];
+  const previous = modeDrafts.get(mode);
+  draft = previous ? previous.draft : newDraft();
+  player = previous ? previous.player : null;
+  result = previous ? previous.result : null;
+  showFeedback("");
+  renderMode();
 }
 
 function openPicker(teamNumber, slotNumber) {
@@ -295,7 +335,8 @@ el("save").addEventListener("click", saveMatch);
 Object.entries(RESULTS).forEach(([key, info]) => {
   el(info.id).addEventListener("click", () => selectResult(key));
 });
+el("mode5").addEventListener("click", () => switchMode(5));
+el("mode6").addEventListener("click", () => switchMode(6));
 matches = readHistory();
 renderStorageStatus();
-renderDraft();
-renderHistory();
+renderMode();
